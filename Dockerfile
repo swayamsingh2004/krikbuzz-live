@@ -18,9 +18,9 @@ RUN npm ci --omit=dev --no-audit --no-fund
 COPY shared ./shared
 COPY server/src ./server/src
 COPY --from=web /app/web/dist ./web/dist
+# /data holds the SQLite file; mount a volume there (compose / Railway).
 RUN mkdir -p /data && chown node:node /data
 USER node
-VOLUME /data
 EXPOSE 8080
 HEALTHCHECK --interval=15s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/api/health || exit 1
 CMD ["node", "server/src/index.js"]
