@@ -104,9 +104,22 @@ CREATE TABLE IF NOT EXISTS settings (
 
 export function openDb(path) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true });
-  const db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;');
-  db.exec(SCHEMA);
+  // busy timeout first: two instances booting together must wait for each
+  // other's schema/WAL setup instead of failing with "database is locked".
+  // Switching to WAL needs an exclusive lock and does not honour the busy
+  // timeout, so retry the setup briefly.
+  const db = new DatabaseSync(path, { timeout: 5000 });
+  db.exec('PRAGMA busy_timeout = 5000;');
+  for (let attempt = 0; ; attempt++) {
+    try {
+      db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;');
+      db.exec(SCHEMA);
+      break;
+    } catch (err) {
+      if (!/locked|busy/i.test(String(err.message)) || attempt >= 50) throw err;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50 + Math.random() * 100);
+    }
+  }
 
   // Prepared statements are cached so hot paths never re-parse SQL.
   const cache = new Map();
@@ -138,6 +151,13 @@ export function openDb(path) {
 
     getSetting(key) {
       return stmt('SELECT value FROM settings WHERE key = ?').get(key)?.value ?? null;
+    },
+    /** First writer wins, so instances booting together agree on one value. */
+    getOrInitSetting(key, make) {
+      const existing = stmt('SELECT value FROM settings WHERE key = ?').get(key)?.value;
+      if (existing != null) return existing;
+      stmt('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)').run(key, make());
+      return stmt('SELECT value FROM settings WHERE key = ?').get(key).value;
     },
     setSetting(key, value) {
       stmt('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(

@@ -20,6 +20,7 @@ export class LocalBus {
   async tryLead() {
     return true;
   }
+  async releaseLead() {}
   async close() {}
 }
 
@@ -78,6 +79,16 @@ export class RedisBus {
       String(ttlMs),
     );
     return renewed === 1;
+  }
+
+  /** Give the lock up on shutdown so a follower takes over on its next tick. */
+  async releaseLead(key) {
+    await this.pub.eval(
+      "if redis.call('get', KEYS[1]) == ARGV[1] then return redis.call('del', KEYS[1]) else return 0 end",
+      1,
+      `krikbuzz:leader:${key}`,
+      this.instanceId,
+    );
   }
 
   /** Sliding-window rate limit shared by every instance. */

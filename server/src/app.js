@@ -221,7 +221,7 @@ export async function createServer(config, { fetchImpl } = {}) {
     log,
     services: { matches, predictions, chat, ask, commentary, summaries, push, llm, auth },
     async close() {
-      matches.stopAll();
+      await matches.stopAll();
       commentary.stop();
       hub.close();
       rateLimiter.close();

@@ -12,13 +12,7 @@ export function createPush({ db, config, log }) {
   let pub = config.vapidPublicKey;
   let priv = config.vapidPrivateKey;
   if (!pub || !priv) {
-    const stored = db.getSetting('vapid');
-    if (stored) ({ publicKey: pub, privateKey: priv } = JSON.parse(stored));
-    else {
-      const keys = webpush.generateVAPIDKeys();
-      db.setSetting('vapid', JSON.stringify(keys));
-      ({ publicKey: pub, privateKey: priv } = keys);
-    }
+    ({ publicKey: pub, privateKey: priv } = JSON.parse(db.getOrInitSetting('vapid', () => JSON.stringify(webpush.generateVAPIDKeys()))));
   }
   webpush.setVapidDetails(config.vapidSubject, pub, priv);
   const stats = { sent: 0, failed: 0, removed: 0 };

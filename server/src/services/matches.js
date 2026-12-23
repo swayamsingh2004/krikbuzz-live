@@ -25,6 +25,7 @@ export const DEMO_ID = 'demo';
 
 export function createMatchService({ db, bus, log, config, hooks = {} }) {
   const matches = new Map();
+  let stopped = false;
 
   function cycleRow(id, cycle) {
     return db.get('SELECT * FROM match_cycles WHERE match_id = ? AND cycle = ?', id, cycle);
@@ -88,7 +89,7 @@ export function createMatchService({ db, bus, log, config, hooks = {} }) {
   function ensureDemo() {
     if (!db.get('SELECT 1 FROM matches WHERE id = ?', DEMO_ID)) {
       const cfg = { teams: DEMO_TEAMS, maxOvers: config.demoOvers, venue: null };
-      db.run('INSERT INTO matches (id, title, config, created_at) VALUES (?, ?, ?, ?)', DEMO_ID, `${DEMO_TEAMS.MUM.name} vs ${DEMO_TEAMS.BLR.name}`, JSON.stringify(cfg), Date.now());
+      db.run('INSERT OR IGNORE INTO matches (id, title, config, created_at) VALUES (?, ?, ?, ?)', DEMO_ID, `${DEMO_TEAMS.MUM.name} vs ${DEMO_TEAMS.BLR.name}`, JSON.stringify(cfg), Date.now());
     }
     return load(DEMO_ID);
   }
@@ -169,20 +170,24 @@ export function createMatchService({ db, bus, log, config, hooks = {} }) {
     const tick = async () => {
       const { paused, intervalMs } = simSettings(id);
       try {
-        const lead = await bus.tryLead(`sim:${id}`, Math.max(intervalMs * 3, 5000));
+        // TTL ~2 ticks: a crashed leader is replaced within about 3 s.
+        const lead = await bus.tryLead(`sim:${id}`, Math.max(intervalMs * 2, 2500));
         if (lead !== leading) log.info({ matchId: id, leading: lead }, lead ? 'simulator leader' : 'simulator follower');
         leading = lead;
+        m.leading = lead;
         if (lead && !paused) await bowl(id);
       } catch (err) {
         log.warn({ err: String(err?.message || err) }, 'tick failed');
       }
-      m.timer = setTimeout(tick, intervalMs);
+      if (!stopped) m.timer = setTimeout(tick, intervalMs);
     };
     m.timer = setTimeout(tick, 500);
   }
 
-  function stopAll() {
+  async function stopAll() {
+    stopped = true;
     for (const m of matches.values()) clearTimeout(m.timer);
+    await Promise.allSettled([...matches.values()].filter((m) => m.leading).map((m) => bus.releaseLead(`sim:${m.id}`)));
   }
 
   async function control(id, body = {}) {

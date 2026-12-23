@@ -30,14 +30,7 @@ export function publicUser(u) {
 export function createAuth({ db, config }) {
   // Secret: env wins; otherwise one random secret persisted in the DB so
   // every instance that shares the DB verifies the same tokens.
-  let secret = config.jwtSecret;
-  if (!secret) {
-    secret = db.getSetting('jwt_secret');
-    if (!secret) {
-      secret = randomBytes(48).toString('base64url');
-      db.setSetting('jwt_secret', secret);
-    }
-  }
+  const secret = config.jwtSecret || db.getOrInitSetting('jwt_secret', () => randomBytes(48).toString('base64url'));
 
   // A dummy hash so a login for an unknown email costs the same time.
   let dummyHash = null;
@@ -118,7 +111,7 @@ export function createAuth({ db, config }) {
       return;
     }
     const hash = await hashPassword(config.adminPassword);
-    db.run("INSERT INTO users (email, name, password_hash, role, created_at) VALUES (?, 'Match Admin', ?, 'admin', ?)", email, hash, Date.now());
+    db.run("INSERT OR IGNORE INTO users (email, name, password_hash, role, created_at) VALUES (?, 'Match Admin', ?, 'admin', ?)", email, hash, Date.now());
   }
 
   return { signup, login, optional, required, role, seedAdmin, userFromToken };
