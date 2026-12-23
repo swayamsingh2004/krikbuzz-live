@@ -110,8 +110,9 @@ export function createHub({ server, db, bus, log, matchExists }) {
     const client = {
       ws,
       matchId,
-      // No since given -> live only, starting after the latest stored ball.
-      lastSeq: since === null ? lastStored : since,
+      // No since given -> live only. A since beyond what we have (e.g. the
+      // DB was reset) is clamped, or the client would wait forever.
+      lastSeq: since === null ? lastStored : Math.min(since, lastStored),
       replaying: true,
       buffer: [],
       alive: true,

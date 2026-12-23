@@ -174,7 +174,7 @@ export async function createServer(config, { fetchImpl } = {}) {
   api.post(
     '/matches/:id/ask',
     auth.optional,
-    limit('ask', 12, 60_000, (r) => (r.user ? `u${r.user.id}` : `ip${r.ip}`)),
+    limit('ask', 60, 60_000, (r) => (r.user ? `u${r.user.id}` : `ip${r.ip}`)),
     ah(async (req, res) => {
       const id = matchParam(req);
       const q = req.body?.question;

@@ -135,6 +135,10 @@ export function useMatch(matchId) {
           return emit(msg);
         case 'cycle':
           return void resync();
+        case 'hello':
+          // Server is behind us (its data was reset): start over from its snapshot.
+          if (msg.lastSeq < ref.current.lastSeq) return void resync();
+          return;
         case 'live':
           setStatus('live');
           setError(null);
