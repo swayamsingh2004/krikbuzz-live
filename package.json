@@ -12,7 +12,7 @@
     "dev": "node --env-file-if-exists=.env --watch server/src/index.js",
     "dev:web": "npm --prefix web run dev",
     "build": "npm --prefix web install --no-audit --no-fund && npm --prefix web run build",
-    "test": "LOG_LEVEL=silent node --test --test-concurrency=1 server/test/",
+    "test": "LOG_LEVEL=silent node --test --test-concurrency=1 'server/test/*.test.js'",
     "loadtest": "node scripts/loadtest.js",
     "g1-check": "node scripts/g1-check.js"
   },
