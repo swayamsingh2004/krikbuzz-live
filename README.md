@@ -4,6 +4,8 @@ A real-time cricket match centre: live scoreboard, ball-by-ball feed with AI com
 
 An always-live demo match (`demo`) is driven by a built-in ball simulator: one delivery every 2 s, looping forever.
 
+**Live:** https://krikbuzz-production-3c2feba6.up.railway.app · WebSocket `wss://krikbuzz-production-3c2feba6.up.railway.app/ws?matchId=demo&since=0`
+
 | Live | Predict | Chat | Ask |
 |---|---|---|---|
 | ![Live feed](docs/screenshots/m-live.png) | ![Predict](docs/screenshots/m-predict.png) | ![Chat with moderation](docs/screenshots/m-chat.png) | ![Ask the match](docs/screenshots/m-ask.png) |
