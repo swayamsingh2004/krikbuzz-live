@@ -175,6 +175,7 @@ export function createHub({ server, db, bus, log, matchExists }) {
   heartbeat.unref();
 
   return {
+    watching: (matchId) => (rooms.get(matchId)?.size || 0) > 0,
     stats: () => ({ ...stats, rooms: [...rooms].map(([id, s]) => ({ matchId: id, clients: s.size })) }),
     close() {
       clearInterval(heartbeat);

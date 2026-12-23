@@ -72,22 +72,26 @@ Write exactly ONE line (at most 25 words) of live commentary for the single deli
 Rules: use only the facts in the JSON; never state a number that is not in the JSON; do not guess shot direction or fielding positions beyond what is given; no hashtags, no emojis, no quotes.
 Refer to players by surname. Output only the line.`;
 
-export function createCommentary({ db, bus, llm, log, config }) {
+// Balls worth spending scarce LLM quota on.
+export const isKeyBall = (b) => Boolean(b.wicket || b.runsBat === 4 || b.runsBat === 6 || b.endsOver || b.endsInnings);
+
+export function createCommentary({ db, bus, llm, log, config, watching = () => true }) {
   const queue = [];
   let running = false;
   let stopped = false;
   const stats = { ai: 0, template: 0, rejected: 0 };
 
   async function lineFor(ball) {
-    if (llm.enabled && queue.length < 3) {
+    const wanted = config.llm.commentaryMode === 'all' || (isKeyBall(ball) && watching(ball.matchId));
+    if (wanted && llm.enabled && queue.length < 3) {
       const facts = ballFacts(ball);
       const text = await llm.complete({
         system: SYSTEM,
         user: JSON.stringify(facts),
         maxTokens: 60,
         temperature: 0.8,
-        timeoutMs: Math.min(config.llm.timeoutMs, 3000),
-        budget: { name: 'commentary', perMinute: config.llm.commentaryPerMinute },
+        feature: 'commentary',
+        timeoutMs: Math.min(config.llm.timeoutMs, 4000),
       });
       if (text) {
         const line = text.replace(/^["'\s]+|["'\s]+$/g, '').split('\n')[0].slice(0, 220);

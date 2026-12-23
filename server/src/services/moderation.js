@@ -66,10 +66,11 @@ export function createModerator({ llm }) {
     const reply = await llm.complete({
       system: SYSTEM,
       user: `<msg>${String(text).replace(/<\/?msg>/gi, '')}</msg>`,
-      maxTokens: 30,
+      feature: 'moderation',
+      maxTokens: 40,
       temperature: 0,
       json: true,
-      timeoutMs: 2500,
+      timeoutMs: 4000,
     });
     if (!reply) return { allow: true, category: null, source: 'local' }; // fail open after the local filter
     const m = /"allow"\s*:\s*(true|false)/i.exec(reply);

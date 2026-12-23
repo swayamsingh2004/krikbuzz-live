@@ -63,3 +63,15 @@ test('AI moderation can block what the word list misses', async () => {
   const ok = await t.api('POST', '/api/matches/demo/chat', { token: f.token, body: { text: 'Lovely cover drive' } });
   assert.equal(ok.status, 201);
 });
+
+test('a long question that only loosely matches a keyword goes to the LLM, with the data answer as fallback', async () => {
+  const { state } = (await t.api('GET', '/api/matches/demo')).body;
+  const inn = state.innings[state.currentInnings - 1];
+  nextReply = JSON.stringify({ answerable: true, answer: `The batting side is ${inn.runs}/${inn.wickets}, ahead of the bowlers so far.` });
+  const q = 'How is the batting side doing compared to the bowlers?';
+  const ai = await t.api('POST', '/api/matches/demo/ask', { body: { question: q } });
+  assert.equal(ai.body.source, 'ai');
+  nextReply = JSON.stringify({ answerable: true, answer: 'They have 999 runs.' });
+  const fallback = await t.api('POST', '/api/matches/demo/ask', { body: { question: q } });
+  assert.equal(fallback.body.source, 'data', 'invented number rejected, code answer used instead of a refusal');
+});

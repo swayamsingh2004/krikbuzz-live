@@ -36,7 +36,10 @@ export async function createServer(config, { fetchImpl } = {}) {
   const hooks = {};
   const matches = createMatchService({ db, bus, log, config, hooks });
   const predictions = createPredictions({ db, matches });
-  const commentary = createCommentary({ db, bus, llm, log, config });
+  // hub is created further down; with Redis, "watching" means watched on
+  // this instance, which is the one bowling (good enough for budgeting).
+  let hub = null;
+  const commentary = createCommentary({ db, bus, llm, log, config, watching: (id) => Boolean(hub?.watching(id)) });
   const summaries = createSummaries({ db, bus, llm, log });
   const push = createPush({ db, config, log });
   const chat = createChat({ db, bus, rateLimiter, moderate: createModerator({ llm }), config });
@@ -101,7 +104,7 @@ export async function createServer(config, { fetchImpl } = {}) {
       instance: config.instanceId,
       bus: bus.kind,
       ws: hub.stats(),
-      llm: { provider: llm.provider, model: llm.model, ...llm.stats() },
+      llm: { provider: llm.provider, models: llm.models, commentaryMode: config.llm.commentaryMode, ...llm.stats() },
       commentary: commentary.stats(),
       push: push.stats(),
       uptimeSec: Math.round(process.uptime()),
@@ -211,7 +214,7 @@ export async function createServer(config, { fetchImpl } = {}) {
 
   const server = http.createServer(app);
   server.keepAliveTimeout = 65_000;
-  const hub = createHub({ server, db, bus, log, matchExists: matches.exists });
+  hub = createHub({ server, db, bus, log, matchExists: matches.exists });
 
   return {
     app,

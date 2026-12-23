@@ -41,6 +41,7 @@ export function createSummaries({ db, bus, llm, log }) {
       const text = await llm.complete({
         system: SYSTEM,
         user: JSON.stringify({ draft: { summary: base.summary, highlights: base.highlights }, facts: base.facts }),
+        feature: 'summary',
         maxTokens: 300,
         temperature: 0.6,
         json: true,

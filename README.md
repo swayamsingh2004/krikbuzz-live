@@ -134,7 +134,7 @@ The client may send `{"type":"ping"}` (the server answers `pong`) or `{"type":"r
 | **M3** Realtime | [realtime/hub.js](server/src/realtime/hub.js) | Each message is serialized once per ball and written to every socket. Replay-then-live with buffering and seq dedupe (below). Heartbeats drop dead links; slow consumers are dropped and replay on reconnect. |
 | **M4** Predictions | [services/predictions.js](server/src/services/predictions.js) | Locking is a DB check inside the same `BEGIN IMMEDIATE` lock the ball insert takes. `UNIQUE(match, user, cycle, innings, over)` gives one prediction per fan per over, even under concurrency (tested with 8 parallel requests). Scored when the over ends: 10 exact, 3 for the neighbouring bucket. Overs never bowled are voided. |
 | **M5** Chat | [services/chat.js](server/src/services/chat.js), [moderation.js](server/src/services/moderation.js) | Sliding-window limit of 5 per 10 s (in memory, or Redis when scaled out), checked *before* moderation. Local filter for English and Hinglish abuse that undoes obfuscation (`f.u.c.k`, `b1tch`, `chuuutiya`), then an LLM classifier when configured. Blocked messages get `422`. |
-| **M6a** Commentary | [services/commentary.js](server/src/services/commentary.js) | The LLM sees only that ball's JSON. Its output must pass the number check; otherwise (or on timeout or rate limit) a template line is used. Every ball gets exactly one line. |
+| **M6a** Commentary | [services/commentary.js](server/src/services/commentary.js) | The LLM sees only that ball's JSON. Its output must pass the number check; otherwise (or on timeout or rate limit) a template line is used. Every ball gets exactly one line. On Groq's free tier (100 requests/day per model) the AI line is spent on wickets, boundaries and over ends while someone is watching (`LLM_COMMENTARY_MODE=key`); with a bigger quota, `all` gives every ball an AI line. |
 | **M6b** Ask the match | [services/ask.js](server/src/services/ask.js), [facts.js](server/src/services/facts.js), [grounding.js](server/src/services/grounding.js) | See "How the AI is stopped from inventing stats". |
 | **M7** Product quality | [web/src](web/src) | Mobile-first with a two-column desktop layout. Skeleton loading, empty and error states, offline banner. Arrow-key tabs with ARIA roles, native `<dialog>` sign-in, labelled form controls, an `aria-live` announcer for wickets and boundaries, a `role="log"` chat, visible focus rings, `prefers-reduced-motion`. |
 | **G1** 2 instances + Redis | [realtime/bus.js](server/src/realtime/bus.js), [docker-compose.yml](docker-compose.yml) | Redis pub/sub fan-out, a leader lock so exactly one instance bowls (released on graceful shutdown, so the handover takes one tick; after a crash, the lock expires in two ticks), and a shared rate limit. Verified: cross-instance balls and chat, shared limit, failover with contiguous `seq`. |
@@ -173,7 +173,7 @@ Short version (details and numbers in [docs/SCALING.md](docs/SCALING.md)):
 2. **Reconnect storms.** A mobile network blip makes tens of thousands of clients replay from the DB at the same moment. Fix: serve replays from an in-memory ring buffer of recent balls per match (the DB only for older history), plus the jittered backoff the client already uses.
 3. **SQLite as a shared writer.** Fine for one host; past that, move to Postgres (same schema) with a single writer for balls.
 4. **Redis pub/sub as one channel.** It can be sharded by match, or replaced with NATS or Redis Streams.
-5. **The LLM.** Free tiers allow ~30 requests per minute. Commentary already has a budget and a circuit breaker, so it degrades to templates instead of failing; Ask is deterministic-first, so most questions never reach the LLM.
+5. **The LLM.** Groq's free tier is 100 requests per day per model. Each feature uses its own model with its own daily and per-minute budget and its own circuit breaker, so they degrade to templates or code answers instead of failing. Ask is deterministic-first, so most questions never reach the LLM.
 
 ---
 
@@ -186,7 +186,9 @@ Short version (details and numbers in [docs/SCALING.md](docs/SCALING.md)):
 | `JWT_SECRET` | generated, stored in DB | set it in production |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | dev defaults | required in production |
 | `GROQ_API_KEY` / `GEMINI_API_KEY` / `OPENROUTER_API_KEY` | | any one enables the LLM; `LLM_MODEL`, `LLM_BASE_URL`, `LLM_TIMEOUT_MS` override it |
-| `LLM_COMMENTARY_PER_MINUTE` | `20` | commentary budget; over budget means template lines |
+| `LLM_MODEL_COMMENTARY` / `_ASK` / `_MODERATION` / `_SUMMARY` | Groq: qwen3.8-27b / gpt-oss-120b / gpt-oss-safeguard-20b / gpt-oss-20b | one model per feature, so each feature has its own free quota |
+| `LLM_DAILY_<FEATURE>` | `95` on Groq | rolling 24 h budget per feature; over budget means the deterministic fallback |
+| `LLM_COMMENTARY_MODE` | `key` on Groq, else `all` | `key`: AI lines on wickets, boundaries and over ends while watched; `all`: every ball |
 | `BALL_INTERVAL_MS` | `2000` | must stay ≤ 3000 |
 | `DEMO_OVERS` | `20` | overs per side |
 | `REDIS_URL` | | enables G1 scale-out |
