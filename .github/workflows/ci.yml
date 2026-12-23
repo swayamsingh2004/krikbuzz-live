@@ -1,0 +1,32 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Unit + contract tests (incl. Redis scale-out)
+        run: npm test
+        env:
+          TEST_REDIS_URL: redis://localhost:6379
+      - name: Build web client
+        run: npm run build
+      - name: Smoke + 50-client realtime check
+        run: |
+          BALL_INTERVAL_MS=1000 npm start &
+          for i in $(seq 1 30); do curl -sf localhost:8080/api/health && break; sleep 1; done
+          node scripts/loadtest.js http://localhost:8080 50 10
