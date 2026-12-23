@@ -75,6 +75,7 @@ Refer to players by surname. Output only the line.`;
 export function createCommentary({ db, bus, llm, log, config }) {
   const queue = [];
   let running = false;
+  let stopped = false;
   const stats = { ai: 0, template: 0, rejected: 0 };
 
   async function lineFor(ball) {
@@ -101,7 +102,7 @@ export function createCommentary({ db, bus, llm, log, config }) {
     if (running) return;
     running = true;
     try {
-      while (queue.length) {
+      while (queue.length && !stopped) {
         const ball = queue.shift();
         let out;
         try {
@@ -110,6 +111,7 @@ export function createCommentary({ db, bus, llm, log, config }) {
           log.warn({ err: String(err) }, 'commentary failed');
           out = { text: templateCommentary(ball), source: 'template' };
         }
+        if (stopped) break;
         stats[out.source] += 1;
         db.run('UPDATE balls SET commentary = ?, commentary_source = ? WHERE match_id = ? AND seq = ?', out.text, out.source, ball.matchId, ball.seq);
         await bus.publish(`match:${ball.matchId}`, {
@@ -127,8 +129,13 @@ export function createCommentary({ db, bus, llm, log, config }) {
 
   return {
     enqueue(ball) {
+      if (stopped) return;
       queue.push(ball);
-      setImmediate(work);
+      setImmediate(() => work().catch((err) => log.warn({ err: String(err) }, 'commentary worker failed')));
+    },
+    stop() {
+      stopped = true;
+      queue.length = 0;
     },
     stats: () => ({ ...stats, queued: queue.length }),
   };

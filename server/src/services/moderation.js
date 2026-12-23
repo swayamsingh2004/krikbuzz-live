@@ -29,7 +29,10 @@ const PROFANITY = [
 const SLURS = ['nigger', 'nigga', 'faggot', 'fag', 'retard', 'tranny', 'chink', 'paki', 'kike', 'spic', 'chamar', 'bhangi'];
 const INSULTS = ['idiot', 'moron', 'stupid', 'dumb', 'loser', 'pathetic', 'worthless', 'useless', 'clown', 'joker', 'trash', 'garbage'];
 
-const word = (list) => new RegExp(`\\b(?:${list.join('|')})(?:s|es|ed|ing)?\\b`);
+const squeeze = (w) => w.replace(/([a-z])\1+/g, '$1');
+// Match each word as written and with doubled letters squeezed, so
+// "chuuutiya" and "fuuuck" are caught however the repeats are typed.
+const word = (list) => new RegExp(`\\b(?:${[...new Set([...list, ...list.map(squeeze)])].join('|')})(?:s|es|ed|ing)?\\b`);
 const PROFANITY_RE = word(PROFANITY);
 const SLUR_RE = word(SLURS);
 // Insults only when aimed at a person: "you idiot", "ur a loser", "he is a clown"
@@ -39,7 +42,8 @@ const DIRECT_INSULT_RE = new RegExp(
 const THREAT_RE = /\b(?:kill (?:yo)?u|kill yourself|kys|go die|hope you die|i(?:'ll| will) (?:find|hurt|kill|beat) (?:you|u)|rape|bomb (?:you|the)|shoot (?:you|u))\b/;
 
 export function localModeration(text) {
-  const forms = [normalise(text), normalise(text, { joinLetters: false })];
+  const joined = normalise(text);
+  const forms = [joined, normalise(text, { joinLetters: false }), squeeze(joined)];
   const hit = (re) => forms.some((s) => re.test(s));
   if (hit(SLUR_RE)) return { allow: false, category: 'hate' };
   if (hit(THREAT_RE)) return { allow: false, category: 'threat' };

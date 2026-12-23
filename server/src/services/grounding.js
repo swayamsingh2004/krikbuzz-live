@@ -6,7 +6,9 @@
 // mechanical check, not a prompt request, so it holds even when the model
 // ignores its instructions.
 
-const NUM_RE = /(?<![\w.])\d+(?:\.\d+)?(?![\w])/g;
+// Any run of digits counts, even glued to letters ("999th", "4s", "T20"),
+// so ordinals or suffixes cannot smuggle a number past the check.
+const NUM_RE = /(?<![\d.])\d+(?:\.\d+)?/g;
 
 const WORD_NUMBERS = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10,
