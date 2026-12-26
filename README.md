@@ -99,6 +99,8 @@ The client may send `{"type":"ping"}` (the server answers `pong`) or `{"type":"r
 
 ## How it is built
 
+Full design, diagrams and data flow: **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+
 ```
         ┌──────────── web (React PWA) ────────────┐
         │ shared/engine.js applies every ball      │
